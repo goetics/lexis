@@ -1,0 +1,36 @@
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.sops.yaml
+config.toml
+kubeconfig
+*.kubeconfig
+*.local
+
+# Python and tool caches
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/dist/
+/build/
+
+# Anchored root state, data, and artifact directories (never unanchored data/)
+/.state/
+/data/
+/artifacts/
+*.duckdb*
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+
+# Editor and OS temp files
+.DS_Store
+*.swp
+*.swo
+*~
