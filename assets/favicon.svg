@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="lexis">
+  <style>
+    .ink { fill: #1A1918; }
+    @media (prefers-color-scheme: dark) { .ink { fill: #E8E4DA; } }
+  </style>
+  <path class="ink" fill-rule="evenodd" d="M 62 6 L 78 6 L 78 18 L 66 26 L 66 34 L 54 34 L 54 20 Z M 67 10 A 4 4 0 1 0 67 18 A 4 4 0 1 0 67 10 Z"/>
+  <path class="ink" fill-rule="evenodd" d="M 22 30 C 38 22, 82 22, 98 30 C 102 52, 97 78, 84 96 C 74 109, 66 114, 60 114 C 54 114, 46 109, 36 96 C 23 78, 18 52, 22 30 Z M 33 56 C 37 47, 48 47, 53 55 C 48 52, 39 53, 33 56 Z M 67 55 C 72 47, 83 47, 87 56 C 81 53, 72 52, 67 55 Z M 34 72 C 42 78, 78 78, 86 72 C 83 92, 73 101, 60 101 C 47 101, 37 92, 34 72 Z"/>
+</svg>

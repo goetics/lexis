@@ -1,4 +1,10 @@
-# lexis
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/lexis-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/lexis-lockup-light.svg">
+    <img alt="lexis" src="assets/lexis-lockup-light.svg" width="240">
+  </picture>
+</p>
 
 **Status:** `experimental`
 
