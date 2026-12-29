@@ -8,9 +8,10 @@ Agent contract for `goetics/lexis`. (`GEMINI.md` symlinks here.)
 - **Public repo & privacy boundary:** Never commit secrets, PII, machine-local paths, private author writing samples, personal voice profiles, exemplar libraries, or correction logs. Private author state belongs strictly in `$XDG_CONFIG_HOME/lexis/` or an explicit `--profile-dir` outside this repo.
 - **Standards:** Follow [goetics/.github/STANDARDS.md](https://github.com/goetics/.github/blob/main/STANDARDS.md).
 - **Visual Identity:** Follow [goetics/.github/BRAND.md](https://github.com/goetics/.github/blob/main/BRAND.md) for marks, favicons, and social cards.
-- **Skills:** Read `SKILL.md` when authoring or adapting reader-facing deliverables.
+- **Skills:** Read [skill/SKILL.md](skill/SKILL.md) when authoring or adapting reader-facing deliverables.
 - **Boundaries:**
-  - Owned source: `src/`, `tests/`, `schemas/`, `genres/`, `methodology/`, `SKILL.md`
+  - Owned source: `src/`, `tests/`, `schemas/`, `skill/`, `assets/`, `install.sh`
+  - Keep `skill/` strictly self-contained (never reach outside `skill/`).
   - Never commit local data, caches, or run artifacts (`/.state/`, `/data/`, `/artifacts/`, `.env`).
   - Keep dependencies minimal; prefer stdlib and commit `uv.lock`.
 - **Gates:**
