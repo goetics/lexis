@@ -192,6 +192,9 @@ def test_shared_enums(field: str, values: list[str]) -> None:
         ("word_envelope", {"min_words": 0, "max_words": 1}),
         ("word_envelope", {"min_words": 1, "max_words": 0}),
         ("word_envelope", {"min_words": 2, "max_words": 1}),
+        ("word_envelope", {"min_words": 2.0, "max_words": 1}),
+        ("word_envelope", {"min_words": 2, "max_words": 1.0}),
+        ("word_envelope", {"min_words": 2.0, "max_words": 1.0}),
     ],
 )
 def test_invalid_acb(field: str, value: Document) -> None:
@@ -200,6 +203,7 @@ def test_invalid_acb(field: str, value: Document) -> None:
 
 def test_single_word_envelope() -> None:
     assert_valid("acb", {**ACB, "word_envelope": {"min_words": 1, "max_words": 1}})
+    assert_valid("acb", {**ACB, "word_envelope": {"min_words": 2.0, "max_words": 2.0}})
 
 
 @pytest.mark.parametrize("field", ["layer", "mode", "basis", "review_state"])

@@ -112,20 +112,25 @@ def _schema_issues(kind: SchemaKind, data: Any) -> list[ValidationIssue]:
     return issues
 
 
+def _as_json_integer(value: object) -> int | None:
+    """Return ``int(value)`` iff ``value`` satisfies JSON Schema Draft 2020-12 ``integer``."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
+
+
 def _check_acb_invariants(data: dict[str, Any], issues: list[ValidationIssue]) -> None:
     """Enforce the audience brief word envelope invariant ``min_words <= max_words``."""
     envelope = data.get("word_envelope")
     if not isinstance(envelope, dict):
         return
-    min_words = envelope.get("min_words")
-    max_words = envelope.get("max_words")
-    if (
-        isinstance(min_words, int)
-        and not isinstance(min_words, bool)
-        and isinstance(max_words, int)
-        and not isinstance(max_words, bool)
-        and min_words > max_words
-    ):
+    min_words = _as_json_integer(envelope.get("min_words"))
+    max_words = _as_json_integer(envelope.get("max_words"))
+    if min_words is not None and max_words is not None and min_words > max_words:
         issues.append(
             ValidationIssue(
                 path="word_envelope",
