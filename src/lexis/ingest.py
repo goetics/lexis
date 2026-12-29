@@ -2,9 +2,54 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from lexis.errors import LexisError
+from lexis.paths import resolve_profile_dir
+
+MANIFEST_NAME = "corpus-manifest.json"
+DIAGNOSTICS_NAME = "diagnostics-sidecar.json"
+READONLY_MODE = 0o444
+
+AI_ORIGIN_MARKERS = frozenset({"llm_generated", "tracked_post_edit", "post_edited", "ai_assisted"})
+AI_DRAFT_MARKER = "lexis:ai-draft"
+
+_CO_SPAN = re.compile(
+    r"<!--\s*co-author:start\s*-->(.*?)<!--\s*co-author:end\s*-->", re.IGNORECASE | re.DOTALL
+)
+_BOILER_BEGIN = re.compile(r"(?:^[-=*_]{3,}\s*)?begin\s+boilerplate\b", re.IGNORECASE)
+_BOILER_END = re.compile(r"(?:^[-=*_]{3,}\s*)?end\s+boilerplate\b", re.IGNORECASE)
+_CO_AUTHORED_LINE = re.compile(r"^co-authored\b", re.IGNORECASE)
+_SENT_FROM = re.compile(r"^sent from my\b", re.IGNORECASE)
+_QUOTE_MARK = re.compile(r"^>")
+
+_BOILER_LINE_PREFIXES: tuple[str, ...] = (
+    "confidentiality notice",
+    "privileged and confidential",
+    "unsubscribe",
+    "view in browser",
+    "all rights reserved",
+    "terms of service",
+    "privacy policy",
+    "disclaimer",
+    "this email and any attachments",
+    "if you no longer wish",
+    "you are receiving this email",
+    "to stop receiving",
+    "powered by",
+    "copyright",
+    "read more",
+    "follow us on",
+    "registered office",
+    "company registration",
+    "sent via",
+)
 
 
 @dataclass(frozen=True)
@@ -39,13 +84,139 @@ class IngestResult:
     excluded: tuple[ExcludedDocument, ...]
 
 
+def _is_boilerplate_line(stripped_lower: str) -> bool:
+    if _SENT_FROM.match(stripped_lower):
+        return True
+    return any(stripped_lower.startswith(prefix) for prefix in _BOILER_LINE_PREFIXES)
+
+
 def strip_non_author_spans(text: str) -> tuple[str, dict[str, int]]:
     """Strip blockquotes, boilerplate headers/footers, and co-authored markers from ``text``.
 
     Returns ``(cleaned_text, counts)`` where ``counts`` has keys
     ``"quotes"``, ``"boilerplate"``, and ``"coauthored"``.
     """
-    raise NotImplementedError
+    counts: dict[str, int] = {"quotes": 0, "boilerplate": 0, "coauthored": 0}
+    spans = list(_CO_SPAN.finditer(text))
+    counts["coauthored"] += len(spans)
+    for match in reversed(spans):
+        text = text[: match.start()] + text[match.end() :]
+    lines = text.split("\n")
+    kept: list[str] = []
+    index = 0
+    total = len(lines)
+    while index < total:
+        line = lines[index]
+        stripped = line.strip()
+        lowered = stripped.lower()
+        if _BOILER_BEGIN.match(stripped):
+            end = None
+            scan = index + 1
+            while scan < total:
+                if _BOILER_END.match(lines[scan].strip()):
+                    end = scan
+                    break
+                scan += 1
+            counts["boilerplate"] += 1
+            index = total if end is None else end + 1
+            continue
+        if _QUOTE_MARK.match(stripped):
+            scan = index
+            while scan < total and _QUOTE_MARK.match(lines[scan].strip()):
+                scan += 1
+            counts["quotes"] += 1
+            index = scan
+            continue
+        if _CO_AUTHORED_LINE.match(stripped):
+            counts["coauthored"] += 1
+            index += 1
+            continue
+        if _is_boilerplate_line(lowered):
+            counts["boilerplate"] += 1
+            index += 1
+            continue
+        kept.append(line)
+        index += 1
+    return "\n".join(kept), counts
+
+
+def _scalar(value: str) -> Any:
+    text_value = value.strip()
+    if len(text_value) >= 2 and text_value[0] == text_value[-1] and text_value[0] in ("'", '"'):
+        return text_value[1:-1]
+    lowered = text_value.lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    if lowered in ("null", "~", ""):
+        return None
+    try:
+        return int(text_value)
+    except ValueError:
+        return text_value
+
+
+def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+    """Split leading YAML frontmatter (``---`` fences) from the document body."""
+    lines = text.split("\n")
+    if not lines or lines[0].strip() not in ("---", "---yaml"):
+        return {}, text
+    end = None
+    for position in range(1, len(lines)):
+        if lines[position].strip() in ("---", "..."):
+            end = position
+            break
+    if end is None:
+        return {}, text
+    metadata: dict[str, Any] = {}
+    for line in lines[1:end]:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        key, _, raw_value = stripped.partition(":")
+        metadata[key.strip()] = _scalar(raw_value)
+    body = "\n".join(lines[end + 1 :])
+    return metadata, body
+
+
+def _is_binary(data: bytes) -> bool:
+    if b"\x00" in data:
+        return True
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
+def _quarantine_reason(metadata: dict[str, Any], text: str) -> str | None:
+    if metadata.get("ai_assisted") is True:
+        return "ai-assisted draft (frontmatter ai_assisted: true)"
+    if metadata.get("synthetic_quarantine") is True:
+        return "quarantined synthetic draft (frontmatter synthetic_quarantine: true)"
+    origin = metadata.get("origin")
+    if isinstance(origin, str) and origin.strip().lower() in AI_ORIGIN_MARKERS:
+        return f"ai-assisted origin ({origin})"
+    if AI_DRAFT_MARKER in text:
+        return "ai-assisted draft marker (<!-- lexis:ai-draft -->)"
+    return None
+
+
+def _iter_corpus_files(source: Path) -> list[Path]:
+    found: list[Path] = []
+    for root, dirs, files in os.walk(source, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        found.extend(Path(root) / name for name in sorted(files))
+    return sorted(found)
+
+
+def _atomic_write(path: Path, payload: Any, *, read_only: bool = False) -> None:
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if read_only:
+        temporary.chmod(READONLY_MODE)
+    temporary.replace(path)
 
 
 def ingest_corpus(
@@ -65,4 +236,82 @@ def ingest_corpus(
       ``diagnostics-sidecar.json`` (explicitly marked ``prompt_eligible: false``) into
       ``profile_dir`` atomically.
     """
-    raise NotImplementedError
+    profile = resolve_profile_dir(profile_dir, repo_root=repo_root)
+    source = Path(source_dir)
+    if not source.is_dir():
+        raise LexisError(
+            code="SOURCE_DIR_MISSING",
+            message=f"corpus source directory {source} does not exist",
+            details={"source_dir": str(source)},
+        )
+    profile.mkdir(parents=True, exist_ok=True)
+    included: list[IngestedDocument] = []
+    excluded: list[ExcludedDocument] = []
+    for path in _iter_corpus_files(source):
+        relative_path = path.relative_to(source).as_posix()
+        try:
+            data = path.read_bytes()
+        except OSError:
+            excluded.append(ExcludedDocument(relative_path, "unreadable file"))
+            continue
+        if len(data) > max_file_bytes:
+            excluded.append(
+                ExcludedDocument(
+                    relative_path,
+                    f"oversized ({len(data)} bytes exceeds {max_file_bytes} byte limit)",
+                )
+            )
+            continue
+        if _is_binary(data):
+            excluded.append(ExcludedDocument(relative_path, "binary file excluded from corpus"))
+            continue
+        text = data.decode("utf-8")
+        metadata, body = split_frontmatter(text)
+        reason = _quarantine_reason(metadata, text)
+        if reason is not None:
+            excluded.append(ExcludedDocument(relative_path, reason))
+            continue
+        cleaned, counts = strip_non_author_spans(body)
+        digest = hashlib.sha256(data).hexdigest()
+        included.append(
+            IngestedDocument(
+                doc_id=digest[:16],
+                relative_path=relative_path,
+                sha256=digest,
+                word_count=len(cleaned.split()),
+                stripped_quotes=counts["quotes"],
+                stripped_boilerplate=counts["boilerplate"],
+                stripped_coauthored=counts["coauthored"],
+                metadata=metadata,
+            )
+        )
+    documents = [
+        {
+            "doc_id": doc.doc_id,
+            "relative_path": doc.relative_path,
+            "sha256": doc.sha256,
+            "word_count": doc.word_count,
+            "genre": doc.metadata.get("genre"),
+            "stripped_quotes": doc.stripped_quotes,
+            "stripped_boilerplate": doc.stripped_boilerplate,
+            "stripped_coauthored": doc.stripped_coauthored,
+            "metadata": doc.metadata,
+        }
+        for doc in included
+    ]
+    manifest = {
+        "schema_version": 1,
+        "documents": documents,
+        "excluded": [{"relative_path": doc.relative_path, "reason": doc.reason} for doc in excluded],
+    }
+    manifest_path = profile / MANIFEST_NAME
+    diagnostics_path = profile / DIAGNOSTICS_NAME
+    _atomic_write(manifest_path, manifest, read_only=True)
+    manifest_path.chmod(READONLY_MODE)
+    _atomic_write(diagnostics_path, {"prompt_eligible": False})
+    return IngestResult(
+        manifest_path=manifest_path,
+        diagnostics_path=diagnostics_path,
+        included=tuple(included),
+        excluded=tuple(excluded),
+    )
