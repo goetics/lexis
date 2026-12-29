@@ -254,6 +254,7 @@ def test_verification_includes_source_claims_and_draft():
         ("", CLAIMS, DRAFT),
         (" \n\t", CLAIMS, DRAFT),
         (SOURCE, [], DRAFT),
+        (SOURCE, [{}], DRAFT),
         (SOURCE, CLAIMS, ""),
         (SOURCE, CLAIMS, " \n\t"),
     ],
@@ -262,3 +263,52 @@ def test_verification_requires_all_inputs(source, claims, draft):
     with pytest.raises(LexisError) as error:
         build_factual_verification_prompt(source, claims, draft)
     assert error.value.code == "MISSING_VERIFICATION_INPUT"
+
+
+def test_precedence_is_order_independent_and_respects_avoid_polarity(acb, profile):
+    durable_avoid = {
+        "id": "z-durable-avoid-slang",
+        "layer": "durable_voice",
+        "mode": "avoid",
+        "action": "Use slang in headlines",
+        "basis": "corroborated_corpus",
+        "review_state": "author_approved",
+    }
+    explicit_prefer = {
+        "id": "a-explicit-prefer-slang",
+        "layer": "explicit_preference",
+        "mode": "prefer",
+        "action": "Use slang in headlines",
+        "basis": "explicit_author",
+        "review_state": "author_approved",
+    }
+    reinforce_level1 = {
+        "id": "avoid-inventing-facts",
+        "layer": "durable_voice",
+        "mode": "avoid",
+        "action": "Invent missing facts.",
+        "basis": "explicit_author",
+        "review_state": "author_approved",
+    }
+    forward = resolve_precedence(
+        acb,
+        {**profile, "rules": [durable_avoid, explicit_prefer, reinforce_level1]},
+    )
+    reversed_order = resolve_precedence(
+        acb,
+        {**profile, "rules": [reinforce_level1, explicit_prefer, durable_avoid]},
+    )
+    assert forward.active_rules == reversed_order.active_rules
+    assert forward.suppressed_rules == reversed_order.suppressed_rules
+    active_ids = {r.rule_id for r in forward.active_rules}
+    assert "a-explicit-prefer-slang" in active_ids
+    assert "avoid-inventing-facts" in active_ids
+    suppressed = {s.rule_id: s for s in forward.suppressed_rules}
+    assert suppressed["z-durable-avoid-slang"].reason == "overridden_by_higher_precedence"
+    assert suppressed["z-durable-avoid-slang"].suppressed_by == "a-explicit-prefer-slang"
+
+
+def test_m8_rejects_blank_exemplar(acb):
+    with pytest.raises(LexisError) as error:
+        compile_prompt_bundle(acb, tier=2, mode="M8", exemplars=["   "])
+    assert error.value.code == "INVALID_COMPILER_MODE"

@@ -230,12 +230,17 @@ def _resolve_profile_rules(
 ) -> tuple[list[ActiveRule], list[SuppressedRule]]:
     """Filter profile rules and append the survivors to ``active``."""
     source = profile.get("profile_id") or ""
+    candidates: list[tuple[PrecedenceLevel, str, dict[str, Any]]] = []
     for rule in profile.get("rules") or []:
         layer = rule.get("layer")
         level = LAYER_LEVEL.get(layer)
         if level is None:
             continue
         rule_id = rule.get("id") or ""
+        candidates.append((level, rule_id, rule))
+    candidates.sort(key=lambda item: (int(item[0]), item[1]))
+
+    for level, rule_id, rule in candidates:
         mode = rule.get("mode") or ""
         action = rule.get("action") or ""
         reason = _review_suppression(rule)
@@ -245,13 +250,13 @@ def _resolve_profile_rules(
         if not _when_matches(acb, rule.get("when")):
             suppressed.append(SuppressedRule(rule_id=rule_id, level=level, reason="scope_mismatch"))
             continue
-        if _factual_override(action):
+        if mode != "avoid" and _factual_override(action):
             winner = _level1_winner(active)
             suppressed.append(
                 SuppressedRule(
                     rule_id=rule_id,
                     level=level,
-                    reason="factual_override_conflict",
+                    reason="overridden_by_higher_precedence",
                     suppressed_by=winner,
                 )
             )
@@ -263,7 +268,7 @@ def _resolve_profile_rules(
                 SuppressedRule(
                     rule_id=rule_id,
                     level=level,
-                    reason="higher_priority_conflict",
+                    reason="overridden_by_higher_precedence",
                     suppressed_by=winner,
                 )
             )
@@ -445,7 +450,10 @@ def _direct_conflict(rule_action: str, rule_mode: str, higher: list[ActiveRule])
     words = _content_words(rule_action)
     if not words:
         return None
+    reinforces_level1 = rule_mode == "avoid" and _factual_override(rule_action)
     for active_rule in higher:
+        if reinforces_level1 and active_rule.level == PrecedenceLevel.FACTUAL_EPISTEMIC_DISCLOSURE:
+            continue
         if not _modes_conflict(rule_mode, active_rule.mode):
             continue
         shared = words & _content_words(active_rule.action)

@@ -82,10 +82,10 @@ def _resolve_compile_mode(
             f"compiler mode {mode!r} contradicts the derived mode {derived!r}",
             {"mode": mode, "derived": derived, "tier": tier},
         )
-    if resolved == "M8" and len(exemplar_list) != 1:
+    if resolved == "M8" and (len(exemplar_list) != 1 or not exemplar_list[0].strip()):
         raise LexisError(
             "INVALID_COMPILER_MODE",
-            f"compiler mode {resolved!r} requires exactly 1 exemplar",
+            f"compiler mode {resolved!r} requires exactly 1 non-empty exemplar",
             {"mode": resolved, "exemplars": len(exemplar_list)},
         )
     if resolved == "M5" and exemplar_list:
@@ -206,10 +206,10 @@ def build_factual_verification_prompt(
             "draft_text must be a non-empty candidate draft",
             {"field": "draft_text"},
         )
-    if not claims:
+    if not claims or any(not isinstance(claim, dict) or not claim for claim in claims):
         raise LexisError(
             "MISSING_VERIFICATION_INPUT",
-            "claims must be a non-empty structured claims inventory",
+            "claims must be a non-empty list of non-empty structured claim objects",
             {"field": "claims"},
         )
     claims_json = json.dumps(claims)
