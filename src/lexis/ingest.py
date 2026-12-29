@@ -17,6 +17,7 @@ from lexis.paths import resolve_profile_dir
 MANIFEST_NAME = "corpus-manifest.json"
 DIAGNOSTICS_NAME = "diagnostics-sidecar.json"
 READONLY_MODE = 0o444
+ELIGIBLE_EXTENSIONS: frozenset[str] = frozenset({".md", ".markdown", ".txt", ".rst", ".org"})
 
 AI_ORIGIN_MARKERS = frozenset({"llm_generated", "tracked_post_edit", "post_edited", "ai_assisted"})
 AI_DRAFT_MARKER = "lexis:ai-draft"
@@ -170,7 +171,8 @@ def _scalar(value: str) -> Any:
 
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Split leading YAML frontmatter (``---`` fences) from the document body."""
-    lines = text.split("\n")
+    normalized = text.lstrip("\ufeff")
+    lines = normalized.split("\n")
     if not lines or lines[0].strip() not in ("---", "---yaml"):
         return {}, text
     end = None
@@ -290,6 +292,14 @@ def ingest_corpus(
     excluded: list[ExcludedDocument] = []
     for path in _iter_corpus_files(source, exclude_dir=profile):
         relative_path = path.relative_to(source).as_posix()
+        if path.suffix.lower() not in ELIGIBLE_EXTENSIONS:
+            excluded.append(
+                ExcludedDocument(
+                    relative_path,
+                    f"unsupported corpus file format ({path.suffix or 'no extension'})",
+                )
+            )
+            continue
         try:
             data = path.read_bytes()
         except OSError:

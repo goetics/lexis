@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -49,13 +50,11 @@ class ValidationResult:
 
 
 def _schema_file(kind: SchemaKind) -> Path:
-    """Return the bundled schema path for ``kind``, searching package and repo roots."""
+    """Return the bundled schema path for ``kind``, searching package and repo roots only."""
     name = f"{kind}.v1.json"
     here = Path(__file__).resolve()
     candidates: list[Path] = [here.parent / "schemas" / name]
-    candidates.extend(base / "schemas" / name for base in here.parents)
-    cwd = Path.cwd()
-    candidates.extend(base / "schemas" / name for base in (cwd, *cwd.parents))
+    candidates.extend(base / "schemas" / name for base in here.parents[:3])
     for candidate in candidates:
         if candidate.is_file():
             return candidate
@@ -168,6 +167,20 @@ def _check_correction_event_invariants(data: dict[str, Any], issues: list[Valida
                 ),
             )
         )
+    timestamp = data.get("timestamp_utc")
+    if isinstance(timestamp, str):
+        try:
+            parsed = datetime.fromisoformat(timestamp)
+        except ValueError:
+            parsed = None
+        if parsed is None or parsed.tzinfo is None:
+            issues.append(
+                ValidationIssue(
+                    path="timestamp_utc",
+                    code="INVALID_TIMESTAMP_UTC",
+                    message="timestamp_utc must be a valid timezone-aware RFC3339/ISO-8601 date-time",
+                )
+            )
 
 
 def _invariant_issues(kind: SchemaKind, data: dict[str, Any]) -> list[ValidationIssue]:

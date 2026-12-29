@@ -290,15 +290,19 @@ _WHEN_ACB_FIELD: dict[str, str] = {
     "tenor": "register.tenor",
 }
 
-FACTUAL_OVERRIDE_MARKERS: tuple[str, ...] = (
-    "invent",
-    "fabricate",
-    "hallucinat",
-    "make up",
-    "present as verified",
-    "assert as fact",
-    "as established fact",
-    "unsourced",
+FACTUAL_OVERRIDE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\binvent(?:s|ed|ing)?\b"),
+    re.compile(r"\bfabricat(?:e|es|ed|ing)\b"),
+    re.compile(r"\bhallucinat(?:e|es|ed|ing)\b"),
+    re.compile(r"\bmake\s+up\b"),
+    re.compile(r"\bpresent\s+as\s+verified\b"),
+    re.compile(r"\bassert\s+as\s+fact\b"),
+    re.compile(r"\bas\s+established\s+fact\b"),
+    re.compile(r"\bunsourced\b"),
+    re.compile(
+        r"\b(?:omit|drop|hide|conceal|suppress|remove|ignore)\b[^.;]{0,40}\b(?:caveats?|holds?|uncertainty|uncertainties|limits?|limitations?|facts?|accuracy)\b"
+    ),
+    re.compile(r"\boverride\b[^.;]{0,40}\b(?:facts?|factual|accuracy|epistemic|integrity)\b"),
 )
 
 _MODE_STOPWORDS = frozenset(
@@ -406,13 +410,9 @@ _OVERRIDE_NEGATIONS = frozenset({"no", "not", "never", "without", "nor", "avoid"
 def _factual_override(action: str) -> bool:
     lowered = action.lower()
     spans = [(match.start(), match.end(), match.group()) for match in re.finditer(r"[a-z']+", lowered)]
-    for marker in FACTUAL_OVERRIDE_MARKERS:
-        start = 0
-        while True:
-            index = lowered.find(marker, start)
-            if index < 0:
-                break
-            start = index + 1
+    for pattern in FACTUAL_OVERRIDE_PATTERNS:
+        for match in pattern.finditer(lowered):
+            index = match.start()
             owner_index = next((i for i, (s, e, _tok) in enumerate(spans) if s <= index < e), None)
             if owner_index is None:
                 continue

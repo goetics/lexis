@@ -26,6 +26,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/lexis"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "lexis/schemas"
+
 [tool.ruff]
 line-length = 110
 

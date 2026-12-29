@@ -63,7 +63,15 @@ def select_exemplars(
     for exemplar in exemplars:
         if not isinstance(exemplar, dict):
             continue
-        if exemplar.get("synthetic_quarantine") is True:
+        if exemplar.get("synthetic_quarantine") is True or exemplar.get("ai_assisted") is True:
+            continue
+        origin = exemplar.get("origin")
+        if isinstance(origin, str) and origin.strip().lower() in {
+            "tracked_post_edit",
+            "llm_generated",
+            "post_edited",
+            "ai_assisted",
+        }:
             continue
         topic_terms = exemplar.get("topic_terms") or []
         text = exemplar.get("text") or ""

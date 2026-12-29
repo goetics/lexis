@@ -235,23 +235,42 @@ def test_cli_validate(
     _cli(capsys, 2, "validate", "--kind", kind, _write(path, invalid))
 
 
-@pytest.mark.parametrize("mode", ["M2", "M4", "M5", "M8", "M3"])
-def test_cli_compile_modes(capsys: pytest.CaptureFixture[str], tmp_path: Path, mode: str) -> None:
+@pytest.mark.parametrize(
+    ("tier", "mode", "expected", "use_profile", "use_exemplar"),
+    [
+        ("1", "M2", 0, False, False),
+        ("1", "M4", 0, True, False),
+        ("2", "M5", 0, True, False),
+        ("2", "M8", 0, True, True),
+        ("2", "M2", 2, True, False),
+        ("2", "M8", 2, True, False),
+        ("2", "M3", 2, True, False),
+    ],
+)
+def test_cli_compile_modes(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    tier: str,
+    mode: str,
+    expected: int,
+    *,
+    use_profile: bool,
+    use_exemplar: bool,
+) -> None:
     acb = _write(tmp_path / "acb.json", _acb())
-    profile = _write(tmp_path / "profile.json", _profile(1))
-    _cli(
-        capsys,
-        2 if mode == "M3" else 0,
-        "compile",
-        "--acb",
-        acb,
-        "--profile",
-        profile,
-        "--tier",
-        "2",
-        "--mode",
-        mode,
-    )
+    argv = ["compile", "--acb", acb, "--tier", tier, "--mode", mode]
+    if use_profile:
+        argv.extend(["--profile", _write(tmp_path / "profile.json", _profile(1))])
+    if use_exemplar:
+        ex_path = tmp_path / "ex.txt"
+        ex_path.write_text("Topic-disjoint exemplar prose.", encoding="utf-8")
+        argv.extend(["--exemplar", str(ex_path)])
+    assert cli.main(argv) == expected
+    payload = json.loads(capsys.readouterr().out)
+    if expected == 0:
+        assert payload["mode"] == mode
+    else:
+        assert payload["error"]["code"] == "INVALID_COMPILER_MODE"
 
 
 def test_cli_compile_schema_error(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:

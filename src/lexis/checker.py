@@ -38,10 +38,15 @@ class CheckReport:
     violations: tuple[CheckViolation, ...]
 
 
-_LOCATOR = re.compile(r"(?:[\w./\\-]+\.[\w-]+|(?<!\w)):\d+(?:[:,-]\d+)*")
-_EPISTEMIC_TAG = re.compile(r"\[(?:EMPIRICAL|SYNTHETIC-MODEL|INFERENCE|OPEN|VENDOR|THEORETICAL)\]")
+_LOCATOR = re.compile(
+    r"(?:[\w./\\-]+\.[\w-]+|(?:Makefile|Dockerfile|Jenkinsfile|Vagrantfile|Procfile|Gemfile|Rakefile)|(?<!\w)):\d+(?:[:,-]\d+)*"
+)
+_EPISTEMIC_TAG = re.compile(
+    r"\[(?:EMPIRICAL|SYNTHETIC-MODEL|INFERENCE|OPEN|VENDOR|THEORETICAL)\]",
+    re.IGNORECASE,
+)
 _LOCAL_PATH = re.compile(
-    r"(?:(?<![\w.])/(?:home|Users)/[^/\s]+/|C:\\Users\\|file:///)[^\s<>\"']*",
+    r"(?:(?<![\w.])/(?:home|Users)/[^/\s<>\"']+(?:/[^\s<>\"']*)?|C:\\Users\\[^\s<>\"']*|file:///[^\s<>\"']*)",
     re.IGNORECASE,
 )
 
@@ -61,7 +66,7 @@ def find_missing_critical_numbers(draft_text: str, required_numbers: list[str]) 
     return tuple(
         number
         for number in required_numbers
-        if not re.search(rf"(?<![\w$€£¥.-])(?<!\d,){re.escape(number)}(?![\w%]|\.\d|,\d)", text)
+        if not re.search(rf"(?<![\w$€£¥.\-\u2212/])(?<!\d,){re.escape(number)}(?![\w%/]|\.\d|,\d)", text)
     )
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from lexis.checker import check_draft
-from lexis.compiler import KNOWN_MODES, compile_prompt_bundle
+from lexis.compiler import compile_prompt_bundle
 from lexis.errors import LexisError
 from lexis.exemplars import select_exemplars
 from lexis.feedback import record_feedback_event
@@ -118,25 +118,13 @@ def _cmd_compile(args: argparse.Namespace) -> int:
     acb = _read_json_object(Path(args.acb), "acb")
     profile = _read_json_object(Path(args.profile), "profile") if args.profile else None
     exemplar_texts = _file_texts(args.exemplar, "exemplar")
-    mode = args.mode
-    try:
-        bundle = compile_prompt_bundle(
-            acb,
-            profile,
-            tier=args.tier,
-            mode=mode,
-            exemplars=exemplar_texts,
-        )
-    except LexisError as exc:
-        if (
-            args.tier == 2
-            and mode is not None
-            and mode in KNOWN_MODES
-            and exc.code == "INVALID_COMPILER_MODE"
-        ):
-            bundle = compile_prompt_bundle(acb, profile, tier=args.tier, mode=None, exemplars=exemplar_texts)
-        else:
-            raise
+    bundle = compile_prompt_bundle(
+        acb,
+        profile,
+        tier=args.tier,
+        mode=args.mode,
+        exemplars=exemplar_texts,
+    )
     _emit(dataclasses.asdict(bundle))
     return 0
 
