@@ -14,8 +14,14 @@ MATCH_FIELDS = ("genre", "tenor", "communication_objective")
 def _topic_overlap(terms: set[str], haystacks: list[str]) -> bool:
     if not terms:
         return False
+    lowered_haystacks = [item.strip().lower() for item in haystacks]
     for term in terms:
-        pattern = re.compile(rf"\b{re.escape(str(term))}\b", re.IGNORECASE)
+        normalized = str(term).strip()
+        if not normalized:
+            continue
+        if normalized.lower() in lowered_haystacks:
+            return True
+        pattern = re.compile(rf"(?<!\w){re.escape(normalized)}(?!\w)", re.IGNORECASE)
         for haystack in haystacks:
             if pattern.search(haystack):
                 return True

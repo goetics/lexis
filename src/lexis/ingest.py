@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -121,8 +122,16 @@ def strip_non_author_spans(text: str) -> tuple[str, dict[str, int]]:
             index = total if end is None else end + 1
             continue
         if _QUOTE_MARK.match(stripped):
-            scan = index
-            while scan < total and _QUOTE_MARK.match(lines[scan].strip()):
+            scan = index + 1
+            while scan < total:
+                next_stripped = lines[scan].strip()
+                if not next_stripped:
+                    break
+                if _QUOTE_MARK.match(next_stripped):
+                    scan += 1
+                    continue
+                if _BOILER_BEGIN.match(next_stripped) or _CO_AUTHORED_LINE.match(next_stripped):
+                    break
                 scan += 1
             counts["quotes"] += 1
             index = scan
@@ -144,6 +153,8 @@ def _scalar(value: str) -> Any:
     text_value = value.strip()
     if len(text_value) >= 2 and text_value[0] == text_value[-1] and text_value[0] in ("'", '"'):
         return text_value[1:-1]
+    if " #" in text_value:
+        text_value = text_value.split(" #", 1)[0].strip()
     lowered = text_value.lower()
     if lowered == "true":
         return True
@@ -191,10 +202,12 @@ def _is_binary(data: bytes) -> bool:
 
 
 def _quarantine_reason(metadata: dict[str, Any], text: str) -> str | None:
-    if metadata.get("ai_assisted") is True:
-        return "ai-assisted draft (frontmatter ai_assisted: true)"
-    if metadata.get("synthetic_quarantine") is True:
-        return "quarantined synthetic draft (frontmatter synthetic_quarantine: true)"
+    ai_flag = metadata.get("ai_assisted")
+    if ai_flag is True or (ai_flag is not None and ai_flag is not False):
+        return "ai-assisted draft (frontmatter ai_assisted)"
+    sq_flag = metadata.get("synthetic_quarantine")
+    if sq_flag is True or (sq_flag is not None and sq_flag is not False):
+        return "quarantined synthetic draft (frontmatter synthetic_quarantine)"
     origin = metadata.get("origin")
     if isinstance(origin, str) and origin.strip().lower() in AI_ORIGIN_MARKERS:
         return f"ai-assisted origin ({origin})"
@@ -203,20 +216,40 @@ def _quarantine_reason(metadata: dict[str, Any], text: str) -> str | None:
     return None
 
 
-def _iter_corpus_files(source: Path) -> list[Path]:
+def _iter_corpus_files(source: Path, *, exclude_dir: Path | None = None) -> list[Path]:
     found: list[Path] = []
+    resolved_exclude = exclude_dir.resolve() if exclude_dir is not None else None
     for root, dirs, files in os.walk(source, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d != ".git")
-        found.extend(Path(root) / name for name in sorted(files))
+        root_path = Path(root)
+        kept_dirs: list[str] = []
+        for name in sorted(dirs):
+            if name == ".git":
+                continue
+            candidate = (root_path / name).resolve()
+            if resolved_exclude is not None and (
+                candidate == resolved_exclude or resolved_exclude in candidate.parents
+            ):
+                continue
+            kept_dirs.append(name)
+        dirs[:] = kept_dirs
+        found.extend(root_path / name for name in sorted(files))
     return sorted(found)
 
 
 def _atomic_write(path: Path, payload: Any, *, read_only: bool = False) -> None:
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    if read_only:
-        temporary.chmod(READONLY_MODE)
-    temporary.replace(path)
+    serialized = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(serialized)
+            handle.flush()
+            if read_only:
+                os.fchmod(handle.fileno(), READONLY_MODE)
+        tmp_path.replace(path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def ingest_corpus(
@@ -244,10 +277,18 @@ def ingest_corpus(
             message=f"corpus source directory {source} does not exist",
             details={"source_dir": str(source)},
         )
+    resolved_source = source.resolve()
+    resolved_profile = profile.resolve()
+    if resolved_source == resolved_profile or resolved_profile in resolved_source.parents:
+        raise LexisError(
+            code="SOURCE_INSIDE_PROFILE_DIR",
+            message=f"corpus source directory {source} must not be inside profile directory {profile}",
+            details={"source_dir": str(source), "profile_dir": str(profile)},
+        )
     profile.mkdir(parents=True, exist_ok=True)
     included: list[IngestedDocument] = []
     excluded: list[ExcludedDocument] = []
-    for path in _iter_corpus_files(source):
+    for path in _iter_corpus_files(source, exclude_dir=profile):
         relative_path = path.relative_to(source).as_posix()
         try:
             data = path.read_bytes()
@@ -307,7 +348,6 @@ def ingest_corpus(
     manifest_path = profile / MANIFEST_NAME
     diagnostics_path = profile / DIAGNOSTICS_NAME
     _atomic_write(manifest_path, manifest, read_only=True)
-    manifest_path.chmod(READONLY_MODE)
     _atomic_write(diagnostics_path, {"prompt_eligible": False})
     return IngestResult(
         manifest_path=manifest_path,

@@ -220,3 +220,35 @@ def test_exemplar_partial_matches(acb: dict[str, Any]) -> None:
     selected = select_exemplars(candidates, acb, target_topic_terms=set(), max_count=2)
     assert [item["id"] for item in selected] == ["d", "c"]
     assert select_exemplars(candidates[:1], acb, target_topic_terms=set()) == []
+
+
+def test_ingest_commented_quarantine_lazy_quotes_and_profile_pruning(tmp_path: Path) -> None:
+    source = tmp_path / "corpus"
+    source.mkdir()
+    profile_dir = source / "lexis-profile"
+    (source / "commented.md").write_text(
+        "---\nsynthetic_quarantine: true # generated\n---\nGenerated text.\n",
+        encoding="utf-8",
+    )
+    (source / "lazy_quote.md").write_text(
+        "> Quoted first line\ncontinued quotation line\n\nAuthor sentence here.\n",
+        encoding="utf-8",
+    )
+    first = ingest_corpus(source, profile_dir=profile_dir, repo_root=tmp_path / "repo")
+    assert {doc.relative_path for doc in first.included} == {"lazy_quote.md"}
+    assert {doc.relative_path for doc in first.excluded} == {"commented.md"}
+    cleaned, counts = strip_non_author_spans("> Quoted first line\ncontinued quotation\n\nReal text.")
+    assert "continued quotation" not in cleaned
+    assert counts["quotes"] == 1
+    second = ingest_corpus(source, profile_dir=profile_dir, repo_root=tmp_path / "repo")
+    assert {doc.relative_path for doc in second.included} == {"lazy_quote.md"}
+
+
+def test_exemplar_non_word_topic_terms_excluded(acb: dict[str, Any]) -> None:
+    candidates = [
+        exemplar("cpp-topic", topic_terms=["C++"], text="General note."),
+        exemplar("cpp-prose", topic_terms=["systems"], text="Migrating C++ modules safely."),
+        exemplar("clean", topic_terms=["gardening"], text="Prune in late winter."),
+    ]
+    selected = select_exemplars(candidates, acb, target_topic_terms={"C++"})
+    assert [item["id"] for item in selected] == ["clean"]
