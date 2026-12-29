@@ -38,9 +38,12 @@ class CheckReport:
     violations: tuple[CheckViolation, ...]
 
 
-_LOCATOR = re.compile(r"(?:[\w./\\-]+\.[\w-]+|(?<!\w)):\d+(?:[-,]\d+)*")
+_LOCATOR = re.compile(r"(?:[\w./\\-]+\.[\w-]+|(?<!\w)):\d+(?:[:,-]\d+)*")
 _EPISTEMIC_TAG = re.compile(r"\[(?:EMPIRICAL|SYNTHETIC-MODEL|INFERENCE|OPEN|VENDOR|THEORETICAL)\]")
-_LOCAL_PATH = re.compile(r"(?:/(?:home|Users)/[^/\s]+/|C:\\Users\\|file:///)[^\s<>\"']*", re.IGNORECASE)
+_LOCAL_PATH = re.compile(
+    r"(?:(?<![\w.])/(?:home|Users)/[^/\s]+/|C:\\Users\\|file:///)[^\s<>\"']*",
+    re.IGNORECASE,
+)
 
 
 def strip_file_line_locators(text: str) -> str:
@@ -58,7 +61,7 @@ def find_missing_critical_numbers(draft_text: str, required_numbers: list[str]) 
     return tuple(
         number
         for number in required_numbers
-        if not re.search(rf"(?<![\w$€£¥.-]){re.escape(number)}(?![\w%]|\.\d)", text)
+        if not re.search(rf"(?<![\w$€£¥.-])(?<!\d,){re.escape(number)}(?![\w%]|\.\d|,\d)", text)
     )
 
 
@@ -79,6 +82,10 @@ def compute_copying_metrics(draft_text: str, reference_texts: list[str]) -> tupl
     return max_overlap, max_lcs
 
 
+def _is_zero_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value == 0
+
+
 def adjudicate_factual_gate(
     judge_verdict: dict[str, Any] | None,
 ) -> tuple[FactualGateStatus, list[CheckViolation]]:
@@ -87,18 +94,23 @@ def adjudicate_factual_gate(
     - If ``judge_verdict`` is None, returns ``("PASS", [])`` (no judge verdict supplied).
     - ``factual_gate == "PASS"`` REQUIRES ``material_factual_errors == 0`` (and zero invented
       commitments / dropped critical holds if present). Any verdict claiming ``PASS`` with
-      ``material_factual_errors > 0`` is deterministically adjudicated as ``"FAIL"`` with a
-      ``CONTRADICTORY_FACTUAL_VERDICT`` violation.
+      missing, non-zero, or non-integer error counts is deterministically adjudicated as
+      ``"FAIL"`` with a ``CONTRADICTORY_FACTUAL_VERDICT`` violation.
     """
     if judge_verdict is None:
         return "PASS", []
 
     reported = judge_verdict.get("factual_gate")
-    errors = judge_verdict.get("material_factual_errors", 0)
+    errors = judge_verdict.get("material_factual_errors")
     invented = judge_verdict.get("invented_commitments", 0)
     dropped_holds = judge_verdict.get("dropped_critical_holds", 0)
-    has_failure = errors > 0 or invented > 0 or dropped_holds > 0
-    if reported == "PASS" and not has_failure:
+    has_clean_counts = (
+        "material_factual_errors" in judge_verdict
+        and _is_zero_int(errors)
+        and _is_zero_int(invented)
+        and _is_zero_int(dropped_holds)
+    )
+    if reported == "PASS" and has_clean_counts:
         return "PASS", []
 
     code = "CONTRADICTORY_FACTUAL_VERDICT" if reported == "PASS" else "FACTUAL_GATE_FAILED"

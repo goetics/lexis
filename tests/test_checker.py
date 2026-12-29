@@ -301,3 +301,43 @@ def test_machine_local_paths_block_release(acb: dict[str, Any], path: str) -> No
     report = check_draft(f"See {path} for details.", acb)
     assert report.leaked_local_paths
     assert_error(report)
+
+
+def test_comma_grouped_numbers_and_column_locators_do_not_false_match() -> None:
+    assert find_missing_critical_numbers("Budget is $1,500.", ["$1", "500"]) == ("$1", "500")
+    assert find_missing_critical_numbers("See parse.py:151:15.", ["15"]) == ("15",)
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        {"factual_gate": "PASS"},
+        {"factual_gate": "PASS", "material_factual_errors": -1},
+        {"factual_gate": "PASS", "material_factual_errors": None},
+        {"factual_gate": "PASS", "material_factual_errors": False},
+    ],
+)
+def test_factual_gate_rejects_missing_or_invalid_error_counts(verdict: dict[str, Any]) -> None:
+    status, violations = adjudicate_factual_gate(verdict)
+    assert status == "FAIL"
+    assert any(v.code == "CONTRADICTORY_FACTUAL_VERDICT" for v in violations)
+
+
+def test_public_urls_and_pragmatic_review_constraints_pass(
+    acb: dict[str, Any], profile: dict[str, Any]
+) -> None:
+    profile["negative_constraints"].append(
+        {
+            "pattern": "[unbalanced prose guidance",
+            "match_type": "pragmatic_review",
+            "scope": "global",
+            "exceptions": [],
+        }
+    )
+    report = check_draft(
+        "See https://docs.example.com/users/guide/intro for details.",
+        acb,
+        profile=profile,
+    )
+    assert report.leaked_local_paths == ()
+    assert report.passed is True
