@@ -27,7 +27,7 @@ ACB = {
     "prior_knowledge": "familiar",
     "communication_objective": "decide",
     "genre": "DEL-04-EMAIL",
-    "register": {"field": "publishing", "tenor": "peer", "mode": "written"},
+    "register": {"field": "publishing", "tenor": "peer", "mode": "written_brief"},
     "local_tone": "direct",
 }
 PROFILE = {
@@ -77,8 +77,8 @@ FULL = {
         **ACB,
         "speech_act": "request",
         "decision_context": "Approve the draft",
-        "uncertainty_stance": "explicit",
-        "citation_mode": "inline",
+        "uncertainty_stance": "numeric_and_plain_holds",
+        "citation_mode": "inline_formal",
         "word_envelope": {"min_words": 10, "max_words": 20},
         "assumed_defaults": [],
     },
