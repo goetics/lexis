@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CorrectionFeedbackEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "profile_id",
+    "profile_revision",
+    "timestamp_utc",
+    "origin",
+    "synthetic_quarantine",
+    "change_class",
+    "scope",
+    "disposition"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profile_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profile_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "origin": {
+      "enum": [
+        "explicit_author_instruction",
+        "tracked_post_edit",
+        "pairwise_choice",
+        "review_audit"
+      ]
+    },
+    "synthetic_quarantine": {
+      "const": true
+    },
+    "change_class": {
+      "enum": [
+        "factual_or_caveat_repair",
+        "task_or_audience_local",
+        "register_or_tone",
+        "durable_voice",
+        "negative_preference",
+        "mechanical_copy",
+        "ambiguous"
+      ]
+    },
+    "before_span": {
+      "type": "string"
+    },
+    "after_span": {
+      "type": "string"
+    },
+    "stated_reason": {
+      "type": "string"
+    },
+    "scope": {
+      "enum": [
+        "this_draft_only",
+        "scoped_context",
+        "global_durable"
+      ]
+    },
+    "evidence_weight": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "disposition": {
+      "enum": [
+        "applied_local",
+        "queued_for_profile_review",
+        "promoted_to_profile",
+        "rejected"
+      ]
+    },
+    "supersedes_rule_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "change_class": {
+            "const": "factual_or_caveat_repair"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "disposition": {
+            "not": {
+              "const": "promoted_to_profile"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "this_draft_only"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "disposition": {
+            "not": {
+              "const": "promoted_to_profile"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

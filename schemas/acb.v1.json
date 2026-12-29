@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AudienceCommunicationBrief",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "recipient_role",
+    "prior_knowledge",
+    "communication_objective",
+    "genre",
+    "register",
+    "local_tone"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recipient_role": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prior_knowledge": {
+      "enum": [
+        "none",
+        "familiar",
+        "expert"
+      ]
+    },
+    "communication_objective": {
+      "enum": [
+        "understand",
+        "decide",
+        "feel",
+        "do"
+      ]
+    },
+    "speech_act": {
+      "enum": [
+        "explain",
+        "recommend",
+        "instruct",
+        "persuade",
+        "request",
+        "inform"
+      ]
+    },
+    "decision_context": {
+      "type": "string"
+    },
+    "genre": {
+      "enum": [
+        "DEL-01-ACAD",
+        "DEL-02-CONSULT",
+        "DEL-03-FIELD",
+        "DEL-04-EMAIL",
+        "DEL-05-ACTION",
+        "DEL-06-EXEC",
+        "DEL-07-TECH",
+        "other"
+      ]
+    },
+    "register": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "tenor",
+        "mode"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenor": {
+          "enum": [
+            "intimate",
+            "peer",
+            "professional",
+            "formal",
+            "public"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "written_longform",
+            "written_brief",
+            "email_message",
+            "chat",
+            "spoken_script"
+          ]
+        }
+      }
+    },
+    "local_tone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "uncertainty_stance": {
+      "enum": [
+        "numeric_and_plain_holds",
+        "formal_epistemic_tags",
+        "action_gated_stops"
+      ]
+    },
+    "citation_mode": {
+      "enum": [
+        "inline_formal",
+        "plain_basis_plus_external_map",
+        "action_plus_keyed_links"
+      ]
+    },
+    "word_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_words",
+        "max_words"
+      ],
+      "properties": {
+        "min_words": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_words": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "assumed_defaults": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

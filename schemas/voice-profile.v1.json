@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PortableVoiceProfile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile_id",
+    "revision",
+    "language",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "profile_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "language": {
+      "type": "string",
+      "default": "en"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "layer",
+          "mode",
+          "action",
+          "basis",
+          "review_state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "layer": {
+            "enum": [
+              "durable_voice",
+              "explicit_preference",
+              "register_adaptation"
+            ]
+          },
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "prior_knowledge": {
+                "enum": [
+                  "none",
+                  "familiar",
+                  "expert"
+                ]
+              },
+              "communication_objective": {
+                "enum": [
+                  "understand",
+                  "decide",
+                  "feel",
+                  "do"
+                ]
+              },
+              "genre": {
+                "enum": [
+                  "DEL-01-ACAD",
+                  "DEL-02-CONSULT",
+                  "DEL-03-FIELD",
+                  "DEL-04-EMAIL",
+                  "DEL-05-ACTION",
+                  "DEL-06-EXEC",
+                  "DEL-07-TECH",
+                  "other"
+                ]
+              },
+              "tenor": {
+                "enum": [
+                  "intimate",
+                  "peer",
+                  "professional",
+                  "formal",
+                  "public"
+                ]
+              }
+            }
+          },
+          "mode": {
+            "enum": [
+              "require",
+              "prefer",
+              "avoid"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basis": {
+            "enum": [
+              "explicit_author",
+              "corroborated_corpus",
+              "provisional_corpus",
+              "contrastive_edit"
+            ]
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterexample_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "review_state": {
+            "enum": [
+              "provisional",
+              "corroborated",
+              "author_approved",
+              "retired"
+            ]
+          }
+        }
+      }
+    },
+    "negative_constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pattern",
+          "match_type",
+          "scope",
+          "exceptions"
+        ],
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "match_type": {
+            "enum": [
+              "literal",
+              "regex",
+              "pragmatic_review"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "replacement": {
+            "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "coverage_gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
